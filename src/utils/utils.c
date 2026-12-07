@@ -63,6 +63,18 @@ int init_ip_socket(const char *ip, const int port, const int sock_type, const in
     return sock;
 }
 
+// Read l4 port started on l4_off bytes
+static int read_l4_ports(const unsigned char *buf, ssize_t size, size_t l4_off, uint16_t *src_port, uint16_t *dst_port)
+{
+    if ((size_t)size < l4_off + 4)
+        return -1;
+
+    *src_port = (uint16_t)((buf[l4_off] << 8) | buf[l4_off + 1]);
+    *dst_port = (uint16_t)((buf[l4_off + 2] << 8) | buf[l4_off + 3]);
+    return 0;
+}
+
+
 /**
  * Write L3 packet header information into an ASCII format
  * @return Heap allocated buffer
@@ -77,53 +89,65 @@ const char* print_ip_packet_info(const unsigned char *packet_buffer, const ssize
     if (!message)
         return NULL;
 
-    if (packet_size < sizeof(struct ethhdr)) {
-        snprintf(message, msg_size, "Packet is too small. Unable to collect information. (%zd bytes)", packet_size);
-        return message;
-    }
-
     char src_ip_str[INET6_ADDRSTRLEN+2] = {0};
     char dst_ip_str[INET6_ADDRSTRLEN+2] = {0};
-
     uint16_t dst_port = 0;
     uint16_t src_port = 0;
 
-    const struct ethhdr *eth = (struct ethhdr *)packet_buffer;
-    const uint16_t ether_type = ntohs(eth->h_proto);
+    const uint16_t ether_type = (uint16_t)((packet_buffer[12] << 8) | packet_buffer[13]);
 
     if (ether_type == ETH_P_IP)
     {
-        const struct iphdr *ip4 = (struct iphdr *)(packet_buffer + sizeof(struct ethhdr));
-
-        if (ip4->protocol == IPPROTO_TCP)
-        {
-            const struct tcphdr *tcp = (struct tcphdr *)(packet_buffer + sizeof(struct ethhdr) + (ip4->ihl * 4));
-            dst_port = ntohs(tcp->th_dport);
-            src_port = ntohs(tcp->th_sport);
-
-            inet_ntop(AF_INET, &ip4->saddr, src_ip_str, INET_ADDRSTRLEN);
-            inet_ntop(AF_INET, &ip4->daddr, dst_ip_str, INET_ADDRSTRLEN);
-
+        if (packet_size < (ssize_t)(sizeof(struct ethhdr) + sizeof(struct iphdr))) {
+            snprintf(message, msg_size, "IPv4 packet too small (%zd bytes)\n", packet_size);
+            return message;
         }
+
+        struct iphdr ip4;
+        memcpy(&ip4, packet_buffer + sizeof(struct ethhdr), sizeof(ip4));
+
+        const size_t ip_hlen = (size_t)ip4.ihl * 4;
+
+        if (ip_hlen < sizeof(struct iphdr)) {
+            snprintf(message, msg_size, "Invalid IPv4 header length\n");
+            return message;
+        }
+
+        inet_ntop(AF_INET, &ip4.saddr, src_ip_str, sizeof(src_ip_str));
+        inet_ntop(AF_INET, &ip4.daddr, dst_ip_str, sizeof(dst_ip_str));
+
+        const int is_first_fragment = (ntohs(ip4.frag_off) & 0x1FFF) == 0;
+
+        if (is_first_fragment && (ip4.protocol == IPPROTO_TCP || ip4.protocol == IPPROTO_UDP))
+            (void)read_l4_ports(packet_buffer, packet_size,
+                                sizeof(struct ethhdr) + ip_hlen, &src_port, &dst_port);
+
     }
     else if (ether_type == ETH_P_IPV6)
     {
-        const struct ip6_hdr *ip6 = (struct ip6_hdr *)(packet_buffer + sizeof(struct ethhdr));
-
-        if (ip6->ip6_nxt == IPPROTO_TCP)
-        {
-            struct tcphdr *tcp = (struct tcphdr *)(packet_buffer + sizeof(struct ethhdr) + sizeof(struct ip6_hdr));
-            dst_port = ntohs(tcp->th_dport);
-            src_port = ntohs(tcp->th_sport);
-
-            char tmp_ip[INET6_ADDRSTRLEN];
-            inet_ntop(AF_INET6, &ip6->ip6_src, tmp_ip, INET6_ADDRSTRLEN);
-            snprintf(src_ip_str, INET6_ADDRSTRLEN + 2, "[%s]", tmp_ip);
-
-            inet_ntop(AF_INET6, &ip6->ip6_dst, tmp_ip, INET6_ADDRSTRLEN);
-            snprintf(dst_ip_str, INET6_ADDRSTRLEN + 2, "[%s]", tmp_ip);
-
+        if (packet_size < (ssize_t)(sizeof(struct ethhdr) + sizeof(struct ip6_hdr))) {
+            snprintf(message, msg_size, "IPv6 packet too small (%zd bytes)", packet_size);
+            return message;
         }
+
+        struct ip6_hdr ip6;
+        memcpy(&ip6, packet_buffer + sizeof(struct ethhdr), sizeof(ip6));
+
+        char tmp_ip[INET6_ADDRSTRLEN];
+        inet_ntop(AF_INET6, &ip6.ip6_src, tmp_ip, sizeof(tmp_ip));
+        snprintf(src_ip_str, sizeof(src_ip_str), "[%s]", tmp_ip);
+        inet_ntop(AF_INET6, &ip6.ip6_dst, tmp_ip, sizeof(tmp_ip));
+        snprintf(dst_ip_str, sizeof(dst_ip_str), "[%s]", tmp_ip);
+
+        // TODO: handle ext headers (hop-by-hop, routing, fragment...)
+        if (ip6.ip6_nxt == IPPROTO_TCP || ip6.ip6_nxt == IPPROTO_UDP) {
+            read_l4_ports(packet_buffer, packet_size,sizeof(struct ethhdr) + sizeof(struct ip6_hdr), &src_port, &dst_port);
+        }
+    }
+    else
+    {
+        snprintf(message, msg_size, "Not an IP packet (ethertype 0x%04x)", ether_type);
+        return message;
     }
 
     snprintf(message, msg_size, "From %s:%u to %s:%u", src_ip_str, src_port, dst_ip_str, dst_port);

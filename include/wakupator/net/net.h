@@ -40,6 +40,9 @@ typedef struct __attribute__((packed)) {
     struct ether_arp arp;
 } arp_packet;
 
+_Static_assert(sizeof(arp_packet) == 14 + 28, "arp_packet has padding");
+_Static_assert(_Alignof(arp_packet) == 1, "arp_packet must be byte-aligned");
+
 /**
  * Send an ARP Request of type Probe
  * (src APR IP = 0.0.0.0)
