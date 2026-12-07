@@ -22,8 +22,14 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(wakupator_build_options INTERFACE
             -Waddress-of-packed-member
 
-            "$<$<CONFIG:Debug>:-fsanitize=address>"
+            "$<$<CONFIG:Debug>:-fsanitize=address,undefined>"
             "$<$<CONFIG:Debug>:-fno-omit-frame-pointer>"
+            "$<$<CONFIG:Debug>:-Wall>"
+            "$<$<CONFIG:Debug>:-Wextra>"
+            "$<$<CONFIG:Debug>:-Wcast-align=strict>"
+            "$<$<CONFIG:Debug>:-Wpacked>"
+            "$<$<CONFIG:Debug>:-Wpacked-not-aligned>"
+            "$<$<CONFIG:Debug>:-Waddress-of-packed-member>"
 
             "$<$<CONFIG:Release>:-Os>"
             "$<$<CONFIG:Release>:-ffunction-sections>"
@@ -31,7 +37,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     )
 
     target_link_options(wakupator_build_options INTERFACE
-            "$<$<CONFIG:Debug>:-fsanitize=address>"
+            "$<$<CONFIG:Debug>:-fsanitize=address,undefined>"
             "$<$<CONFIG:Release>:-Wl,--gc-sections>"
     )
 endif()
@@ -111,7 +117,7 @@ include(GNUInstallDirs)
 
 install(TARGETS wakupator RUNTIME DESTINATION ${CMAKE_INSTALL_SBINDIR})
 install(FILES packaging/linux/systemd/wakupator@.service
-        DESTINATION lib/systemd/system)
+        DESTINATION ${CMAKE_INSTALL_LIBDIR}/systemd/system)
 install(FILES packaging/linux/config/eth0.conf.example
         DESTINATION /etc/wakupator)
 

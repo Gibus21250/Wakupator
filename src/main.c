@@ -34,20 +34,20 @@ const char help_message[] =
         "\n"
         "Options:\n"
         "  REQUIRED:\n"
-        "\t-if, --interface-name <name>       Specify the network interface name used for spoofing and probing.\n"
+        "\t-if, --interface-name <name>       Network interface to bind Wakupator to.\n"
         "\n"
         "  General parameters:\n"
-        "\t-H,  --host <ip_address>           Set the host IP address. (IPv4 or IPv6, DEFAULT: 0.0.0.0)\n"
-        "\t-p,  --port <port_number>          Define the port number. ([1-65535], DEFAULT: 13717)\n"
+        "\t-H,  --host <ip_address>           Host IP address (IPv4 or IPv6, DEFAULT: 0.0.0.0).\n"
+        "\t-p,  --port <port_number>          Port number ([1-65535], DEFAULT: 13717).\n"
         "\n"
         "  Shutdown control parameters:\n"
-        "\t-st, --shutdown-timeout <s>        Maximum time in seconds to wait for the machine to be offline before canceling IP spoofing. (DEFAULT: 600, -1: inf)\n"
-        "\t-spd, --shutdown-probe-delay <s>   Define the delay (seconds) between ARP (IPv4) and NS (IPv6) probes. (DEFAULT: 4)\n"
+        "\t-st, --shutdown-timeout <s>        Maximum time to wait for the machine to go offline before canceling IP spoofing (seconds). (DEFAULT: 600, -1: infinite)\n"
+        "\t-spd, --shutdown-probe-delay <s>   Delay between ARP (IPv4) and NS (IPv6) probes (seconds). (DEFAULT: 4)\n"
         "\n"
         "  Wake-up control parameters:\n"
-        "\t-wma, --wol-max-attempts <number>  Define the maximum attempts of Wake-On-LAN. (DEFAULT: 3)\n"
-        "\t-wd,  --wol-delay <s>              Define the time (seconds) between Wake-On-LAN attempts. (DEFAULT: 30)\n"
-        "\t-wkc, --wol-keep-client <0|1>      Keep the client monitored if it doesn't start after maximum attempts. (0: False, 1: True, DEFAULT: 1)\n"
+        "\t-wma, --wol-max-attempts <number>  Maximum number of Wake-on-LAN attempts. (DEFAULT: 3)\n"
+        "\t-wd,  --wol-delay <s>              Delay between Wake-on-LAN attempts (seconds). (DEFAULT: 30)\n"
+        "\t-wkc, --wol-keep-client <0|1>      Keep monitoring the client if it fails to start after the maximum number of attempts. (0: False, 1: True, DEFAULT: 1)\n"
         "\n"
         "\t--help                             Display this help message.\n";
 
@@ -107,7 +107,7 @@ wakupator_code parse_arguments(const int argc, char **argv, wakupator_config *co
             char *end_ptr;
             context->port = (int) strtol(argv[i+1], &end_ptr, 10);
 
-            if (*end_ptr != '\0' || context->port < 1 || context->port > 65535) {
+            if (*end_ptr != '\0' || context->port < 1) {
                 log_error("Error: invalid port '%s'.\n", argv[i+1]);
                 return WK_CONFIG_PARSING_ERROR;
             }
